@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Flujos de Materiales — Colombia</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f1117;--panel:#181c27;--border:#2a2f3e;--text:#e8eaf0;--muted:#7a7f94;
+    --carton:#f59e0b;--plastico:#3b82f6;--vidrio:#22c55e;--papel:#a78bfa;
+    --metales:#f97316;--multi:#94a3b8;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* HEADER */
+  header{padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo-dot{width:8px;height:8px;border-radius:50%;background:var(--carton);box-shadow:0 0 8px var(--carton)}
+  h1{font-size:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text)}
+  .subtitle{font-size:11px;color:var(--muted);margin-top:1px}
+  .header-stats{display:flex;gap:24px}
+  .hstat{text-align:right}
+  .hstat-val{font-family:'DM Mono',monospace;font-size:18px;font-weight:500;color:var(--text)}
+  .hstat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+
+  /* CONTROLS */
+  #controls{padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}
+  .ctrl-lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-right:4px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;border:1.5px solid;transition:all .18s;background:transparent;font-family:'DM Sans',sans-serif;color:var(--muted)}
+  .chip.on{color:#0f1117}
+  .chip[data-m="Cartón"]      {border-color:var(--carton)}
+  .chip[data-m="Cartón"].on   {background:var(--carton);color:#1a0e00}
+  .chip[data-m="Plástico"]    {border-color:var(--plastico)}
+  .chip[data-m="Plástico"].on {background:var(--plastico);color:#fff}
+  .chip[data-m="Vidrio"]      {border-color:var(--vidrio)}
+  .chip[data-m="Vidrio"].on   {background:var(--vidrio);color:#001a07}
+  .chip[data-m="Papel"]       {border-color:var(--papel)}
+  .chip[data-m="Papel"].on    {background:var(--papel);color:#1a0033}
+  .chip[data-m="Metales"]     {border-color:var(--metales)}
+  .chip[data-m="Metales"].on  {background:var(--metales);color:#1a0800}
+  .chip[data-m="Multimaterial"]{border-color:var(--multi)}
+  .chip[data-m="Multimaterial"].on{background:var(--multi);color:#0f1117}
+  .dot-chip{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+  .sep{width:1px;height:24px;background:var(--border);margin:0 4px}
+  .toggle-btn{padding:5px 12px;border-radius:6px;font-size:12px;font-family:'DM Sans',sans-serif;border:1.5px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:all .18s}
+  .toggle-btn.on{border-color:#4b5563;background:#1f2937;color:var(--text)}
+
+  /* MAP */
+  #map-wrap{flex:1;position:relative;overflow:hidden}
+  #map{width:100%;height:100%}
+
+  /* LEAFLET overrides for dark */
+  .leaflet-container{background:#0f1117}
+  .leaflet-control-zoom a{background:var(--panel)!important;color:var(--text)!important;border-color:var(--border)!important}
+  .leaflet-control-zoom a:hover{background:#252a38!important}
+  .leaflet-control-attribution{display:none}
+
+  /* TOOLTIP */
+  #tt{
+    position:fixed;pointer-events:none;display:none;z-index:9999;
+    background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:10px 14px;font-size:12px;line-height:1.6;min-width:180px;
+    box-shadow:0 4px 20px rgba(0,0,0,.5)
+  }
+  #tt .tt-route{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  #tt .tt-arrow{color:var(--muted)}
+  #tt .tt-mat{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;padding:2px 8px;border-radius:12px;margin-bottom:6px}
+  #tt table{width:100%;font-size:11px;border-collapse:collapse}
+  #tt td{padding:1px 0}
+  #tt td:first-child{color:var(--muted)}
+  #tt td:last-child{text-align:right;font-family:'DM Mono',monospace;font-weight:500;color:var(--text)}
+
+  /* LEGEND */
+  #legend{
+    position:absolute;bottom:20px;left:20px;z-index:1000;
+    background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:12px 14px;font-size:11px;min-width:160px
+  }
+  .leg-title{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px}
+  .leg-row{display:flex;align-items:center;gap:8px;margin-bottom:5px;color:var(--muted)}
+  .leg-line{height:3px;border-radius:2px;background:#94a3b8;flex-shrink:0}
+  .leg-nodes{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+  .leg-node{display:flex;align-items:center;gap:7px;margin-bottom:4px;font-size:11px;color:var(--muted)}
+  .leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+  /* SELF-LOOP badges */
+  .selfloop-badge{
+    position:absolute;z-index:700;pointer-events:none;
+    background:var(--panel);border:1px solid var(--border);border-radius:6px;
+    padding:3px 7px;font-size:10px;font-family:'DM Mono',monospace;white-space:nowrap;
+    display:flex;align-items:center;gap:4px;color:var(--text)
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div>
+      <h1>Flujos de Materiales Reciclables</h1>
+      <div class="subtitle">Colombia — nivel departamental · datos reales</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="hstat"><div class="hstat-val" id="s-ton">—</div><div class="hstat-lbl">Toneladas</div></div>
+    <div class="hstat"><div class="hstat-val" id="s-gest">—</div><div class="hstat-lbl">Gestores</div></div>
+    <div class="hstat"><div class="hstat-val" id="s-fl">—</div><div class="hstat-lbl">Flujos</div></div>
+  </div>
+</header>
+
+<div id="controls">
+  <span class="ctrl-lbl">Material</span>
+  <button class="chip on" data-m="Cartón"       onclick="tog('Cartón')">      <span class="dot-chip"></span>Cartón</button>
+  <button class="chip on" data-m="Plástico"     onclick="tog('Plástico')">    <span class="dot-chip"></span>Plástico</button>
+  <button class="chip on" data-m="Vidrio"       onclick="tog('Vidrio')">      <span class="dot-chip"></span>Vidrio</button>
+  <button class="chip on" data-m="Papel"        onclick="tog('Papel')">       <span class="dot-chip"></span>Papel</button>
+  <button class="chip on" data-m="Metales"      onclick="tog('Metales')">     <span class="dot-chip"></span>Metales</button>
+  <button class="chip on" data-m="Multimaterial" onclick="tog('Multimaterial')"><span class="dot-chip"></span>Multimaterial</button>
+  <div class="sep"></div>
+  <button class="toggle-btn" id="cross-btn" onclick="toggleCross()">Solo interdepartamental</button>
+  <button class="toggle-btn" id="self-btn"  onclick="toggleSelf()">Ver flujos internos</button>
+</div>
+
+<div id="map-wrap">
+  <div id="map"></div>
+  <div id="legend">
+    <div class="leg-title">Toneladas por flujo</div>
+    <div class="leg-row"><div class="leg-line" style="width:14px;height:2px"></div><span>&lt; 100 ton</span></div>
+    <div class="leg-row"><div class="leg-line" style="width:20px;height:4px"></div><span>100 – 500 ton</span></div>
+    <div class="leg-row"><div class="leg-line" style="width:26px;height:7px"></div><span>500 – 2.000 ton</span></div>
+    <div class="leg-row"><div class="leg-line" style="width:32px;height:11px"></div><span>&gt; 2.000 ton</span></div>
+    <div class="leg-nodes">
+      <div class="leg-title">Departamentos</div>
+      <div class="leg-node"><div class="leg-dot" style="background:#f97316"></div>Solo envía</div>
+      <div class="leg-node"><div class="leg-dot" style="background:#22c55e"></div>Solo recibe</div>
+      <div class="leg-node"><div class="leg-dot" style="background:#a78bfa"></div>Envía y recibe</div>
+    </div>
+  </div>
+</div>
+
+<div id="tt"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ─── COORDENADAS DEPARTAMENTOS ───────────────────────────────────────────────
+const COORDS = {
+  "ANTIOQUIA":               [6.60, -75.50],
+  "ATLANTICO":               [10.70, -74.90],
+  "BOLIVAR":                 [8.90, -74.40],
+  "BOYACA":                  [5.50, -73.00],
+  "CALDAS":                  [5.30, -75.00],
+  "CAUCA":                   [2.40, -76.80],
+  "CORDOBA":                 [8.30, -75.60],
+  "CUNDINAMARCA":            [5.00, -74.00],
+  "DISTRITO CAPITAL":        [4.71, -74.07],
+  "GUAJIRA":                 [11.30, -72.50],
+  "HUILA":                   [2.50, -75.50],
+  "MAGDALENA":               [10.40, -74.40],
+  "META":                    [3.90, -73.10],
+  "NARIÑO":                  [1.20, -77.30],
+  "NORTE DE SANTANDER":      [7.90, -72.50],
+  "PUTUMAYO":                [0.90, -76.50],
+  "RISARALDA":               [5.30, -75.90],
+  "SANTANDER":               [6.90, -73.10],
+  "VALLE DEL CAUCA":         [3.80, -76.50],
+  "ARAUCA":                  [7.10, -70.70],
+  "ARCHIPIELAGO DE SAN ANDRES": [12.50, -81.70]
+};
+
+// ─── COLORES POR MATERIAL ─────────────────────────────────────────────────────
+const COLORS = {
+  "Cartón":       "#f59e0b",
+  "Plástico":     "#3b82f6",
+  "Vidrio":       "#22c55e",
+  "Papel":        "#a78bfa",
+  "Metales":      "#f97316",
+  "Multimaterial":"#94a3b8"
+};
+
+// ─── DATOS REALES AGREGADOS (origen → destino · material · toneladas · gestores) ─
+const FLOWS = [
+  {"origen":"ANTIOQUIA","destino":"ANTIOQUIA","material":"Cartón","toneladas":909.8,"gestores":5},
+  {"origen":"ANTIOQUIA","destino":"ANTIOQUIA","material":"Metales","toneladas":37.7,"gestores":1},
+  {"origen":"ANTIOQUIA","destino":"ANTIOQUIA","material":"Multimaterial","toneladas":251.5,"gestores":6},
+  {"origen":"ANTIOQUIA","destino":"ANTIOQUIA","material":"Plástico","toneladas":5353.3,"gestores":11},
+  {"origen":"ANTIOQUIA","destino":"ATLANTICO","material":"Multimaterial","toneladas":200.2,"gestores":1},
+  {"origen":"ANTIOQUIA","destino":"BOYACA","material":"Metales","toneladas":2.4,"gestores":1},
+  {"origen":"ANTIOQUIA","destino":"CUNDINAMARCA","material":"Plástico","toneladas":305.5,"gestores":2},
+  {"origen":"ANTIOQUIA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":5252.8,"gestores":13},
+  {"origen":"ANTIOQUIA","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":1768.5,"gestores":9},
+  {"origen":"ANTIOQUIA","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":122.7,"gestores":2},
+  {"origen":"ANTIOQUIA","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":1478.2,"gestores":5},
+  {"origen":"ANTIOQUIA","destino":"VALLE DEL CAUCA","material":"Multimaterial","toneladas":514.7,"gestores":3},
+  {"origen":"ARAUCA","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":25.2,"gestores":2},
+  {"origen":"ARCHIPIELAGO DE SAN ANDRES","destino":"PUTUMAYO","material":"Plástico","toneladas":0.3,"gestores":1},
+  {"origen":"ATLANTICO","destino":"ATLANTICO","material":"Cartón","toneladas":523.3,"gestores":1},
+  {"origen":"ATLANTICO","destino":"ATLANTICO","material":"Multimaterial","toneladas":21.2,"gestores":1},
+  {"origen":"ATLANTICO","destino":"ATLANTICO","material":"Plástico","toneladas":3086.7,"gestores":5},
+  {"origen":"ATLANTICO","destino":"CALDAS","material":"Papel","toneladas":193.7,"gestores":1},
+  {"origen":"ATLANTICO","destino":"CUNDINAMARCA","material":"Cartón","toneladas":40.7,"gestores":1},
+  {"origen":"ATLANTICO","destino":"CUNDINAMARCA","material":"Plástico","toneladas":80.2,"gestores":2},
+  {"origen":"ATLANTICO","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":349.8,"gestores":5},
+  {"origen":"ATLANTICO","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":1019.6,"gestores":5},
+  {"origen":"ATLANTICO","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":12.6,"gestores":1},
+  {"origen":"ATLANTICO","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":211.5,"gestores":1},
+  {"origen":"ATLANTICO","destino":"VALLE DEL CAUCA","material":"Multimaterial","toneladas":3.1,"gestores":1},
+  {"origen":"ATLANTICO","destino":"VALLE DEL CAUCA","material":"Papel","toneladas":701.2,"gestores":2},
+  {"origen":"BOLIVAR","destino":"ATLANTICO","material":"Cartón","toneladas":130.0,"gestores":1},
+  {"origen":"BOLIVAR","destino":"ATLANTICO","material":"Plástico","toneladas":8.7,"gestores":1},
+  {"origen":"BOLIVAR","destino":"BOLIVAR","material":"Plástico","toneladas":231.9,"gestores":5},
+  {"origen":"BOLIVAR","destino":"BOYACA","material":"Metales","toneladas":0.2,"gestores":1},
+  {"origen":"BOLIVAR","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":1014.3,"gestores":6},
+  {"origen":"BOLIVAR","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":16.1,"gestores":1},
+  {"origen":"BOLIVAR","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":64.0,"gestores":1},
+  {"origen":"BOLIVAR","destino":"VALLE DEL CAUCA","material":"Papel","toneladas":25.0,"gestores":1},
+  {"origen":"CALDAS","destino":"CALDAS","material":"Plástico","toneladas":1081.0,"gestores":1},
+  {"origen":"CALDAS","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":20.7,"gestores":1},
+  {"origen":"CAUCA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":266.2,"gestores":1},
+  {"origen":"CAUCA","destino":"VALLE DEL CAUCA","material":"Plástico","toneladas":68.5,"gestores":1},
+  {"origen":"CORDOBA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":7.0,"gestores":1},
+  {"origen":"CUNDINAMARCA","destino":"ANTIOQUIA","material":"Multimaterial","toneladas":113.9,"gestores":1},
+  {"origen":"CUNDINAMARCA","destino":"CUNDINAMARCA","material":"Cartón","toneladas":74.1,"gestores":1},
+  {"origen":"CUNDINAMARCA","destino":"CUNDINAMARCA","material":"Metales","toneladas":15.6,"gestores":1},
+  {"origen":"CUNDINAMARCA","destino":"CUNDINAMARCA","material":"Plástico","toneladas":958.6,"gestores":6},
+  {"origen":"CUNDINAMARCA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":2445.6,"gestores":5},
+  {"origen":"CUNDINAMARCA","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":253.1,"gestores":2},
+  {"origen":"CUNDINAMARCA","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":120.5,"gestores":5},
+  {"origen":"CUNDINAMARCA","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":4495.6,"gestores":3},
+  {"origen":"CUNDINAMARCA","destino":"VALLE DEL CAUCA","material":"Multimaterial","toneladas":72.6,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"ANTIOQUIA","material":"Cartón","toneladas":11980.3,"gestores":2},
+  {"origen":"DISTRITO CAPITAL","destino":"ANTIOQUIA","material":"Multimaterial","toneladas":15.9,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"ANTIOQUIA","material":"Plástico","toneladas":53.6,"gestores":2},
+  {"origen":"DISTRITO CAPITAL","destino":"BOLIVAR","material":"Plástico","toneladas":1002.0,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"CAUCA","material":"Plástico","toneladas":182.8,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"CUNDINAMARCA","material":"Cartón","toneladas":415.1,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"CUNDINAMARCA","material":"Metales","toneladas":10.5,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"CUNDINAMARCA","material":"Plástico","toneladas":902.6,"gestores":5},
+  {"origen":"DISTRITO CAPITAL","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":1105.9,"gestores":4},
+  {"origen":"DISTRITO CAPITAL","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":2358.6,"gestores":11},
+  {"origen":"DISTRITO CAPITAL","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":5901.7,"gestores":53},
+  {"origen":"DISTRITO CAPITAL","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":73.0,"gestores":1},
+  {"origen":"DISTRITO CAPITAL","destino":"VALLE DEL CAUCA","material":"Multimaterial","toneladas":11.4,"gestores":2},
+  {"origen":"GUAJIRA","destino":"ANTIOQUIA","material":"Plástico","toneladas":19.1,"gestores":1},
+  {"origen":"GUAJIRA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":23.6,"gestores":2},
+  {"origen":"GUAJIRA","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":8.2,"gestores":1},
+  {"origen":"HUILA","destino":"CUNDINAMARCA","material":"Cartón","toneladas":83.0,"gestores":1},
+  {"origen":"HUILA","destino":"CUNDINAMARCA","material":"Plástico","toneladas":5.8,"gestores":1},
+  {"origen":"MAGDALENA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":122.0,"gestores":2},
+  {"origen":"MAGDALENA","destino":"DISTRITO CAPITAL","material":"Cartón","toneladas":57.5,"gestores":1},
+  {"origen":"META","destino":"CUNDINAMARCA","material":"Plástico","toneladas":125.2,"gestores":1},
+  {"origen":"META","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":609.2,"gestores":1},
+  {"origen":"NARIÑO","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":155.9,"gestores":1},
+  {"origen":"NARIÑO","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":4.1,"gestores":1},
+  {"origen":"NARIÑO","destino":"VALLE DEL CAUCA","material":"Papel","toneladas":1.1,"gestores":1},
+  {"origen":"NARIÑO","destino":"VALLE DEL CAUCA","material":"Plástico","toneladas":2.0,"gestores":1},
+  {"origen":"NORTE DE SANTANDER","destino":"ANTIOQUIA","material":"Plástico","toneladas":20.0,"gestores":1},
+  {"origen":"NORTE DE SANTANDER","destino":"CUNDINAMARCA","material":"Plástico","toneladas":471.2,"gestores":1},
+  {"origen":"NORTE DE SANTANDER","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":71.1,"gestores":1},
+  {"origen":"NORTE DE SANTANDER","destino":"NORTE DE SANTANDER","material":"Plástico","toneladas":97.1,"gestores":1},
+  {"origen":"RISARALDA","destino":"ANTIOQUIA","material":"Plástico","toneladas":2.3,"gestores":1},
+  {"origen":"SANTANDER","destino":"ANTIOQUIA","material":"Plástico","toneladas":46.1,"gestores":1},
+  {"origen":"SANTANDER","destino":"ATLANTICO","material":"Plástico","toneladas":453.2,"gestores":2},
+  {"origen":"SANTANDER","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":73.0,"gestores":1},
+  {"origen":"SANTANDER","destino":"DISTRITO CAPITAL","material":"Plástico","toneladas":197.0,"gestores":2},
+  {"origen":"SANTANDER","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":1393.7,"gestores":1},
+  {"origen":"VALLE DEL CAUCA","destino":"CUNDINAMARCA","material":"Plástico","toneladas":76.4,"gestores":2},
+  {"origen":"VALLE DEL CAUCA","destino":"CUNDINAMARCA","material":"Vidrio","toneladas":398.0,"gestores":4},
+  {"origen":"VALLE DEL CAUCA","destino":"VALLE DEL CAUCA","material":"Cartón","toneladas":1541.7,"gestores":8},
+  {"origen":"VALLE DEL CAUCA","destino":"VALLE DEL CAUCA","material":"Multimaterial","toneladas":332.9,"gestores":2},
+  {"origen":"VALLE DEL CAUCA","destino":"VALLE DEL CAUCA","material":"Papel","toneladas":148.2,"gestores":2},
+  {"origen":"VALLE DEL CAUCA","destino":"VALLE DEL CAUCA","material":"Plástico","toneladas":3411.6,"gestores":8}
+];
+
+// ─── ESTADO ───────────────────────────────────────────────────────────────────
+let active = new Set(["Cartón","Plástico","Vidrio","Papel","Metales","Multimaterial"]);
+let crossOnly = false;
+let showSelf  = false;
+let layers = [];
+
+// ─── MAPA ─────────────────────────────────────────────────────────────────────
+const map = L.map('map', {zoomControl:true, attributionControl:false})
+              .setView([5.5, -74.5], 5.5);
+
+// Tiles oscuros
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
+  {maxZoom:13, minZoom:4}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
+  {maxZoom:13, minZoom:4, pane:'shadowPane'}).addTo(map);
+
+const tt = document.getElementById('tt');
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+function lineW(t){ return t>2000?12 : t>500?7 : t>100?4 : 2; }
+
+function bezierPts(o, d, steps, latOff){
+  const mx = (o[0]+d[0])/2 + latOff;
+  const my = (o[1]+d[1])/2;
+  const pts = [];
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    pts.push([
+      (1-t)*(1-t)*o[0]+2*(1-t)*t*mx+t*t*d[0],
+      (1-t)*(1-t)*o[1]+2*(1-t)*t*my+t*t*d[1]
+    ]);
+  }
+  return pts;
+}
+
+function matOffset(mat){
+  const order=["Cartón","Plástico","Vidrio","Papel","Metales","Multimaterial"];
+  return (order.indexOf(mat)-2.5)*0.28;
+}
+
+function fmt(n){ return Math.round(n).toLocaleString('es-CO'); }
+
+// ─── DIBUJAR ──────────────────────────────────────────────────────────────────
+function draw(){
+  layers.forEach(l => map.removeLayer(l));
+  layers = [];
+
+  const vis = FLOWS.filter(f => {
+    if(!active.has(f.material)) return false;
+    const isSelf = f.origen === f.destino;
+    if(crossOnly && isSelf) return false;
+    if(!showSelf && isSelf) return false;
+    return true;
+  });
+
+  // Estadísticas
+  let totTon=0, totGest=0;
+  vis.forEach(f=>{ totTon+=f.toneladas; totGest+=f.gestores; });
+  document.getElementById('s-ton').textContent  = fmt(totTon);
+  document.getElementById('s-gest').textContent = totGest;
+  document.getElementById('s-fl').textContent   = vis.length;
+
+  // Acumular toneladas por nodo
+  const nodeOut={}, nodeIn={};
+  vis.filter(f=>f.origen!==f.destino).forEach(f=>{
+    nodeOut[f.origen] = (nodeOut[f.origen]||0) + f.toneladas;
+    nodeIn[f.destino] = (nodeIn[f.destino]||0) + f.toneladas;
+  });
+
+  // Arcos interdepartamentales
+  vis.filter(f=>f.origen!==f.destino).forEach(f=>{
+    const o=COORDS[f.origen], d=COORDS[f.destino];
+    if(!o||!d) return;
+    const color = COLORS[f.material];
+    const pts   = bezierPts(o, d, 50, matOffset(f.material));
+    const pl    = L.polyline(pts, {color, weight:lineW(f.toneladas), opacity:0.78}).addTo(map);
+
+    pl.on('mouseover', ()=>{
+      tt.style.display='block';
+      tt.innerHTML=`
+        <div class="tt-route">
+          ${f.origen}
+          <span class="tt-arrow">→</span>
+          ${f.destino}
+        </div>
+        <span class="tt-mat" style="background:${color}22;color:${color};border:1px solid ${color}55">
+          <span style="width:6px;height:6px;border-radius:50%;background:${color};display:inline-block"></span>
+          ${f.material}
+        </span>
+        <table>
+          <tr><td>Toneladas</td><td><b>${fmt(f.toneladas)}</b></td></tr>
+          <tr><td>Gestores</td><td>${f.gestores}</td></tr>
+        </table>`;
+    });
+    pl.on('mousemove', e=>{
+      tt.style.left=(e.originalEvent.clientX+16)+'px';
+      tt.style.top =(e.originalEvent.clientY-12)+'px';
+    });
+    pl.on('mouseout', ()=>{ tt.style.display='none'; });
+
+    // Flecha en 60% del arco
+    const ap=pts[Math.floor(50*.60)], pp=pts[Math.floor(50*.54)];
+    const ang=Math.atan2(ap[0]-pp[0], ap[1]-pp[1])*180/Math.PI;
+    const sz=Math.max(5, lineW(f.toneladas));
+    const ai=L.divIcon({
+      html:`<div style="width:0;height:0;border-left:${sz}px solid transparent;border-right:${sz}px solid transparent;border-bottom:${sz*1.6}px solid ${color};opacity:.85;transform:rotate(${ang-90}deg)"></div>`,
+      className:'', iconSize:[0,0], iconAnchor:[0,0]
+    });
+    layers.push(L.marker(ap,{icon:ai,interactive:false}).addTo(map));
+    layers.push(pl);
+  });
+
+  // Nodos
+  const allNodes = new Set([...Object.keys(nodeOut),...Object.keys(nodeIn)]);
+  allNodes.forEach(name=>{
+    const c=COORDS[name]; if(!c) return;
+    const out=nodeOut[name]||0, inn=nodeIn[name]||0;
+    const col = (out>0&&inn>0)?'#a78bfa' : out>0 ? '#f97316' : '#22c55e';
+    const r   = Math.min(14, Math.max(5, 4+Math.log10(out+inn+1)*2.8));
+    const ni  = L.divIcon({
+      html:`<div style="width:${r*2}px;height:${r*2}px;border-radius:50%;background:${col};border:2.5px solid #0f1117;box-shadow:0 0 8px ${col}55"></div>`,
+      className:'', iconSize:[r*2,r*2], iconAnchor:[r,r]
+    });
+    const nm=L.marker(c,{icon:ni}).addTo(map);
+    nm.bindTooltip(
+      `<b style="color:${col}">${name}</b><br>Envía: ${fmt(out)} ton<br>Recibe: ${fmt(inn)} ton`,
+      {direction:'top', offset:[0,-(r+6)], className:''}
+    );
+    layers.push(nm);
+  });
+
+  // Flujos internos (auto-loop) como badges sobre el mapa
+  if(showSelf){
+    const selfByDept={};
+    vis.filter(f=>f.origen===f.destino).forEach(f=>{
+      if(!selfByDept[f.origen]) selfByDept[f.origen]=[];
+      selfByDept[f.origen].push(f);
+    });
+    Object.entries(selfByDept).forEach(([dept, flows])=>{
+      const c=COORDS[dept]; if(!c) return;
+      const totalSelf=flows.reduce((a,f)=>a+f.toneladas,0);
+      const si=L.divIcon({
+        html:`<div style="background:#1e2435;border:1px solid #3b4158;border-radius:6px;padding:3px 7px;font-size:10px;font-family:'DM Mono',monospace;color:#e8eaf0;white-space:nowrap">↺ ${fmt(totalSelf)} t</div>`,
+        className:'', iconAnchor:[-10,-10]
+      });
+      layers.push(L.marker(c,{icon:si,interactive:false}).addTo(map));
+    });
+  }
+}
+
+// ─── CONTROLES ────────────────────────────────────────────────────────────────
+function tog(m){
+  const btn=document.querySelector(`.chip[data-m="${m}"]`);
+  if(active.has(m)){
+    if(active.size===1) return; // al menos uno activo
+    active.delete(m); btn.classList.remove('on');
+  } else {
+    active.add(m); btn.classList.add('on');
+  }
+  draw();
+}
+
+function toggleCross(){
+  crossOnly=!crossOnly;
+  if(crossOnly) showSelf=false;
+  document.getElementById('cross-btn').classList.toggle('on', crossOnly);
+  document.getElementById('self-btn').classList.toggle('on', showSelf);
+  draw();
+}
+
+function toggleSelf(){
+  showSelf=!showSelf;
+  if(showSelf) crossOnly=false;
+  document.getElementById('self-btn').classList.toggle('on', showSelf);
+  document.getElementById('cross-btn').classList.toggle('on', crossOnly);
+  draw();
+}
+
+// ─── INICIO ───────────────────────────────────────────────────────────────────
+draw();
+</script>
+</body>
+</html>
